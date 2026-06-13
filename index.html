@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>ORBIX 2.1 - Leaflet + Wikipedia + GPS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<!-- Heatmap -->
+<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+
+<!-- Routing Machine -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.css" />
+<script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.js"></script>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Montserrat:wght@900&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:'Inter',sans-serif;
+  background:#0f0f1a;
+  color:#fff;
+  overflow:hidden;
+  height:100vh;
+}
+
+/* MAP */
+#map{
+  position:absolute;
+  top:0;left:0;right:0;bottom:0;
+  z-index:1;
+}
+
+/* ORBIX VISION (hologramme futuriste) */
+.orbix-vision{
+  filter:hue-rotate(180deg) brightness(1.4) contrast(1.5) saturate(2);
+  mix-blend-mode:screen;
+}
+
+/* SIDEBAR */
+.sidebar{
+  position:absolute;
+  left:0;top:0;bottom:0;
+  width:360px;
+  background:rgba(15,15,26,0.92);
+  backdrop-filter:blur(20px);
+  border-right:1px solid rgba(255,255,255,0.1);
+  padding:25px;
+  z-index:10;
+  overflow-y:auto;
+}
+
+/* LOGO */
+.logo{
+  font-family:'Montserrat',sans-serif;
+  font-size:40px;
+  font-weight:900;
+  background:linear-gradient(135deg,#00ff88,#00b8ff,#ff00aa);
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  margin-bottom:25px;
+}
+
+/* LOGIN BOX */
+.login-box{
+  background:rgba(255,255,255,0.05);
+  padding:15px;
+  border-radius:15px;
+  margin-bottom:20px;
+}
+.login-box input{
+  width:100%;
+  padding:10px;
+  margin-top:8px;
+  border:none;
+  border-radius:10px;
+  background:rgba(255,255,255,0.1);
+  color:white;
+}
+.login-box button{
+  width:100%;
+  margin-top:10px;
+  padding:10px;
+  border:none;
+  border-radius:10px;
+  background:#00ff88;
+  color:#000;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+/* SEARCH */
+.search-box{
+  position:relative;
+  margin-bottom:25px;
+}
+.search-box input{
+  width:100%;
+  padding:16px 55px 16px 20px;
+  border:none;
+  border-radius:14px;
+  background:rgba(255,255,255,0.08);
+  color:white;
+  font-size:16px;
+  outline:none;
+}
+.search-box button{
+  position:absolute;
+  right:8px;top:8px;
+  width:40px;height:40px;
+  border:none;border-radius:12px;
+  background:#00ff88;
+  color:#000;font-weight:bold;
+  cursor:pointer;
+}
+
+/* CITY PANEL */
+.city-panel{
+  display:none;
+  background:rgba(255,255,255,0.05);
+  border-radius:20px;
+  padding:20px;
+  margin-top:10px;
+}
+.city-panel img{
+  width:100%;height:200px;
+  object-fit:cover;
+  border-radius:14px;
+  margin:15px 0;
+}
+.city-desc{
+  font-size:14px;
+  opacity:0.8;
+  line-height:1.4;
+}
+
+/* MAP STYLE BUTTONS */
+#mapStyles{
+  position:fixed;
+  bottom:20px;left:20px;
+  z-index:999;
+  display:flex;
+  gap:12px;
+}
+#mapStyles button{
+  width:50px;height:50px;
+  border:none;border-radius:50%;
+  background:rgba(255,255,255,0.1);
+  color:white;
+  font-size:14px;
+  cursor:pointer;
+  backdrop-filter:blur(10px);
+  transition:0.3s;
+}
+#mapStyles button:hover{
+  transform:scale(1.15);
+}
+
+/* LIVE BANNER */
+#liveBanner{
+  position:fixed;
+  top:0;left:0;right:0;
+  background:linear-gradient(90deg,#ff00aa,#00ff88);
+  padding:6px 15px;
+  font-size:12px;
+  text-align:center;
+  font-weight:600;
+  transform:translateY(-100%);
+  transition:0.6s;
+  z-index:9999;
+}
+</style>
+</head>
+<body>
+
+<div id="liveBanner">ORBIX 3.0 arrive bientôt</div>
+
+<div id="map"></div>
+
+<div class="sidebar">
+  <div class="logo">ORBIX <span style="opacity:0.7;font-size:22px;">2.0</span></div>
+
+  <!-- LOGIN -->
+  <div class="login-box">
+    <div style="font-weight:600;margin-bottom:5px;">Connexion</div>
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Mot de passe">
+    <button onclick="alert('Connexion fictive OK')">Se connecter</button>
+  </div>
+
+  <!-- SEARCH -->
+  <div class="search-box">
+    <input id="searchInput" placeholder="Paris, Tokyo, New York...">
+    <button id="searchBtn">→</button>
+  </div>
+
+  <!-- CITY PANEL -->
+  <div class="city-panel" id="cityPanel">
+    <button id="navBtn" style="
+      width:100%;
+      padding:10px;
+      border:none;
+      border-radius:10px;
+      background:#00b8ff;
+      color:#000;
+      font-weight:bold;
+      cursor:pointer;
+      margin-bottom:10px;
+    ">🚗 Navigation</button>
+    <div id="cityName" style="font-size:26px;font-weight:700"></div>
+    <img id="cityImg" src="">
+    <div class="city-desc" id="cityDesc"></div>
+  </div>
+</div>
+
+<!-- MAP STYLE BUTTONS -->
+<div id="mapStyles">
+  <button onclick="setStyle('dark')">🌙</button>
+  <button onclick="setStyle('light')">☀️</button>
+  <button onclick="setStyle('sat')">🛰️</button>
+  <button onclick="setStyle('streets')">🗺️</button>
+  <button onclick="toggleOrbixVision()">👁️</button>
+</div>
+
+<script>
+/* === LEAFLET MAP === */
+let currentLayer;
+let lastCityLat = null;
+let lastCityLon = null;
+
+const layers = {
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'),
+  light: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'),
+  streets: L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png'),
+  sat: L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+    subdomains:['mt0','mt1','mt2','mt3']
+  })
+};
+
+const map = L.map('map', {
+  center:[46.6,2.3],
+  zoom:6,
+  zoomControl:false
+});
+
+setStyle("dark");
+
+/* === CHANGE STYLE === */
+function setStyle(style){
+  if(currentLayer) map.removeLayer(currentLayer);
+  currentLayer = layers[style];
+  currentLayer.addTo(map);
+}
+
+/* === SEARCH CITY === */
+document.getElementById("searchBtn").onclick = searchCity;
+document.getElementById("searchInput").addEventListener("keypress", e=>{
+  if(e.key==="Enter") searchCity();
+});
+
+async function searchCity(){
+  const q = document.getElementById("searchInput").value;
+  if(!q) return;
+
+  // 1. Recherche géographique
+  const geo = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}`);
+  const geoData = await geo.json();
+  if(!geoData.length) return alert("Ville introuvable");
+
+  const city = geoData[0];
+  lastCityLat = city.lat;
+  lastCityLon = city.lon;
+
+  map.setView([city.lat, city.lon], 13);
+
+  // 2. Image
+  document.getElementById("cityImg").src = `https://source.unsplash.com/800x600/?${city.display_name}`;
+
+  // 3. Wikipedia
+  const wiki = await fetch(`https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(city.display_name.split(",")[0])}`);
+  const wikiData = await wiki.json();
+
+  document.getElementById("cityName").textContent = wikiData.title || city.display_name.split(",")[0];
+  document.getElementById("cityDesc").textContent = wikiData.extract || "Aucune description trouvée.";
+
+  document.getElementById("cityPanel").style.display = "block";
+}
+
+/* === HEATMAP === */
+const heat = L.heatLayer([
+  [48.8566, 2.3522, 0.9], // Paris
+  [43.2965, 5.3698, 0.7], // Marseille
+  [45.7640, 4.8357, 0.6], // Lyon
+  [50.6292, 3.0573, 0.5], // Lille
+  [47.2184, -1.5536, 0.4] // Nantes
+], {
+  radius: 30,
+  blur: 20,
+  maxZoom: 12,
+  gradient: {
+    0.4: "#00b8ff",
+    0.65: "#00ff88",
+    1: "#ff00aa"
+  }
+}).addTo(map);
+
+/* === NAVIGATION GPS === */
+function routeTo(lat, lon) {
+  if(!lat || !lon) {
+    alert("Aucune ville sélectionnée pour la navigation.");
+    return;
+  }
+
+  L.Routing.control({
+    waypoints: [
+      L.latLng(map.getCenter()),
+      L.latLng(lat, lon)
+    ],
+    lineOptions: {
+      styles: [{ color: "#00ff88", weight: 5 }]
+    },
+    router: L.Routing.osrmv1({
+      serviceUrl: "https://router.project-osrm.org/route/v1"
+    }),
+    addWaypoints: false,
+    draggableWaypoints: false
+  }).addTo(map);
+}
+
+document.getElementById("navBtn").onclick = () => {
+  routeTo(lastCityLat, lastCityLon);
+};
+
+/* === ORBIX VISION === */
+function toggleOrbixVision() {
+  document.getElementById("map").classList.toggle("orbix-vision");
+}
+
+/* === LIVE BANNER === */
+setTimeout(()=>{
+  document.getElementById("liveBanner").style.transform="translateY(0)";
+},1500);
+</script>
+
+</body>
+</html>
